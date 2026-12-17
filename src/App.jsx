@@ -19,6 +19,37 @@ function App() {
   const [message, setMessage] = useState('')
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef(null)
+  const [theme, setTheme] = useState(
+  () => localStorage.getItem('bucketspace-theme') || 'light'
+)
+
+useEffect(() => {
+  localStorage.setItem('bucketspace-theme', theme)
+}, [theme])
+
+function toggleTheme() {
+  setTheme((current) => current === 'light' ? 'dark' : 'light')
+}
+  const [now, setNow] = useState(new Date())
+
+useEffect(() => {
+  const interval = setInterval(() => {
+    setNow(new Date())
+  }, 60000)
+
+  return () => clearInterval(interval)
+}, [])
+
+const hour = now.getHours()
+
+const greeting =
+  hour >= 5 && hour < 11
+    ? 'Selamat pagi'
+    : hour >= 11 && hour < 15
+      ? 'Selamat siang'
+      : hour >= 15 && hour < 18
+        ? 'Selamat sore'
+        : 'Selamat malam'
 
   const activeInfo = buckets.find((item) => item.name === activeBucket)
 
@@ -151,7 +182,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell theme-${theme}`}>
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-icon">B</div>
@@ -199,6 +230,9 @@ function App() {
             <span className="breadcrumb">Workspace / Storage</span>
             <h1>Dashboard</h1>
           </div>
+          <button className="theme-toggle" onClick={toggleTheme}>
+                {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
+          </button>
           <div className="profile">
             <div className="profile-avatar">DA</div>
             <div>
@@ -211,7 +245,7 @@ function App() {
         <section className="welcome-section">
           <div>
             <span className="eyebrow">CLOUD STORAGE MANAGEMENT</span>
-            <h2>Selamat datang di BucketSpace!</h2>
+            <h2>{greeting}, selamat datang di BucketSpace!</h2>
             <p>Kelola file dan dokumen akademik dengan lebih mudah.</p>
           </div>
           <div className="welcome-decoration">☁</div>
