@@ -1,16 +1,90 @@
-# React + Vite
+BucketSpace
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+1. Deskripsi Aplikasi
 
-Currently, two official plugins are available:
+BucketSpace merupakan aplikasi web simulasi Cloud Bucket Storage yang dikembangkan untuk memenuhi tugas Ujian Akhir Semester (UAS) mata kuliah Cloud Computing Program Studi Sistem Informasi.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Aplikasi ini dirancang untuk membantu pengguna mengelola penyimpanan dokumen secara terstruktur melalui layanan cloud storage.
 
-## React Compiler
+2. Tujuan Pembuatan
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Tujuan pengembangan BucketSpace adalah memahami penerapan teknologi cloud storage melalui pengelolaan bucket, penyimpanan file, pembuatan folder, serta pencarian dokumen berbasis web.
 
-## Expanding the ESLint configuration
+3. Fitur Aplikasi
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Manajemen Bucket: Mengelola lima bucket penyimpanan akademik.
+
+Manajemen Folder: Membuat dan membuka folder penyimpanan.
+
+Upload File: Mengunggah dokumen melalui tombol Upload File.
+
+Drag and Drop: Mengunggah file dengan cara menarik dan melepaskannya ke area upload.
+
+Lihat File: Membuka file yang telah tersimpan.
+
+Hapus File: Menghapus dokumen dari penyimpanan.
+
+Global Search: Mencari file berdasarkan nama atau kata kunci hingga ke subfolder dalam bucket yang dipilih.
+
+Dynamic Greeting: Menampilkan sapaan berdasarkan waktu.
+
+Dark Mode dan Light Mode: Mengubah tampilan aplikasi sesuai preferensi pengguna.
+
+4. Teknologi yang Digunakan
+
+Teknologi
+
+Kegunaan
+
+React.js
+
+Membangun antarmuka aplikasi
+
+Vite
+
+Development server dan build aplikasi
+
+Supabase Storage
+
+Menyimpan dan mengelola file berbasis cloud
+
+CSS
+
+Mengatur tampilan dan desain aplikasi
+
+Vercel
+
+Platform deployment aplikasi
+
+5. Instalasi dan Menjalankan Project
+
+Langkah 1. Clone Repository
+
+git clone URL_REPOSITORY
+
+Ganti URL_REPOSITORY dengan alamat repository GitHub BucketSpace.
+
+Langkah 2. Masuk ke Folder Project
+
+cd bucket-storage-unpam
+
+Langkah 3. Install Dependencies
+
+npm install
+
+Langkah 4. Jalankan Aplikasi
+
+npm run dev
+
+Setelah berhasil dijalankan, buka alamat lokal berikut melalui browser:
+
+http://localhost:5173
+
+6. Konfigurasi Environment Variables
+
+Aplikasi membutuhkan konfigurasi Supabase agar dapat terhubung dengan layanan penyimpanan cloud.
+
+Buat file .env pada direktori utama project, kemudian masukkan konfigurasi berikut:
+
+VITE_SUPABASE_URL=URL_PROJECT_SUPABASE
+VITE_SUPABASE_ANON_KEY=SUPABASE_PUBLISHABLE_KEY
