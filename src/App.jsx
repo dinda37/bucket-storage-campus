@@ -227,6 +227,67 @@ useEffect(() => {
   }
 }
 
+  async function deleteFolder(folderName) {
+    const folderPath = `${currentPath}${folderName}/`
+    const confirmed = window.confirm(
+      `Hapus folder "${folderName}" beserta seluruh isi dan subfoldernya?`
+    )
+
+    if (!confirmed) return
+
+    setLoading(true)
+    setMessage('')
+
+    try {
+      const pathsToDelete = []
+
+      async function collectFiles(path) {
+        const { data, error } = await supabase.storage
+          .from(activeBucket)
+          .list(path, {
+            limit: 1000,
+            sortBy: { column: 'name', order: 'asc' },
+          })
+
+        if (error) throw error
+
+        for (const item of data || []) {
+          const itemPath = `${path}${item.name}`
+
+          if (item.id === null) {
+            await collectFiles(`${itemPath}/`)
+          } else {
+            // Termasuk file penanda .keep agar folder benar-benar hilang.
+            pathsToDelete.push(itemPath)
+          }
+        }
+      }
+
+      await collectFiles(folderPath)
+
+      // Supabase Storage menerima penghapusan beberapa file sekaligus.
+      for (let index = 0; index < pathsToDelete.length; index += 100) {
+        const batch = pathsToDelete.slice(index, index + 100)
+        const { error } = await supabase.storage
+          .from(activeBucket)
+          .remove(batch)
+
+        if (error) throw error
+      }
+
+      await loadFiles()
+      setMessage(`Folder "${folderName}" dan seluruh isinya berhasil dihapus.`)
+
+      if (search.trim()) {
+        const results = await searchAllFiles(search.trim())
+        setSearchResults(results)
+      }
+    } catch (error) {
+      setMessage(`Gagal menghapus folder: ${error.message}`)
+      setLoading(false)
+    }
+  }
+
   async function openFile(filePath) {
   const { data, error } = await supabase.storage
     .from(activeBucket)
@@ -515,9 +576,17 @@ const displayedFiles = search.trim()
 
         <div className="row-actions">
           {isFolder ? (
-            <button onClick={() => openFolder(file.name)}>
-              Buka
-            </button>
+            <>
+              <button onClick={() => openFolder(file.name)}>
+                Buka
+              </button>
+              <button
+                className="delete-action"
+                onClick={() => deleteFolder(file.name)}
+              >
+                Hapus
+              </button>
+            </>
           ) : (
             <>
               {isSearchResult && (
