@@ -1,0 +1,414 @@
+import { useEffect, useRef, useState } from 'react'
+import { supabase } from './supabase'
+import './App.css'
+
+const buckets = [
+  { name: 'bucket-akademik', label: 'Data Akademik', icon: '▤' },
+  { name: 'bucket-dosen', label: 'Data Dosen', icon: '▣' },
+  { name: 'bucket-materi', label: 'Materi Perkuliahan', icon: '▧' },
+  { name: 'bucket-administrasi', label: 'Administrasi', icon: '▤' },
+  { name: 'bucket-arsip', label: 'Arsip Akademik', icon: '▥' },
+]
+
+function App() {
+  const [activeBucket, setActiveBucket] = useState('bucket-akademik')
+  const [files, setFiles] = useState([])
+  const [currentPath, setCurrentPath] = useState('')
+  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const fileInput = useRef(null)
+
+  const activeInfo = buckets.find((item) => item.name === activeBucket)
+
+  async function loadFiles() {
+    setLoading(true)
+    setMessage('')
+
+    const { data, error } = await supabase.storage
+      .from(activeBucket)
+      .list(currentPath, {
+        limit: 100,
+        sortBy: { column: 'name', order: 'asc' },
+      })
+
+    if (error) {
+      setMessage(`Gagal memuat data: ${error.message}`)
+      setFiles([])
+    } else {
+      setFiles((data || []).filter((item) => item.name !== '.keep'))
+    }
+
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    loadFiles()
+  }, [activeBucket, currentPath])
+
+  function changeBucket(bucketName) {
+    setActiveBucket(bucketName)
+    setCurrentPath('')
+    setSearch('')
+  }
+
+  async function createFolder() {
+    const folderName = window.prompt('Masukkan nama folder baru:')
+    if (!folderName) return
+
+    const cleanName = folderName.trim().replaceAll('/', '-')
+    if (!cleanName) return
+
+    const folderPath = `${currentPath}${cleanName}/.keep`
+
+    const { error } = await supabase.storage
+      .from(activeBucket)
+      .upload(folderPath, new Blob(['']), {
+        upsert: true,
+        contentType: 'text/plain',
+      })
+
+    if (error) {
+      setMessage(`Gagal membuat folder: ${error.message}`)
+    } else {
+      setMessage('Folder berhasil dibuat.')
+      loadFiles()
+    }
+  }
+
+  async function uploadFiles(selectedFiles) {
+    if (!selectedFiles || selectedFiles.length === 0) return
+
+    setLoading(true)
+
+    for (const file of selectedFiles) {
+      const filePath = `${currentPath}${file.name}`
+
+      const { error } = await supabase.storage
+        .from(activeBucket)
+        .upload(filePath, file, {
+          upsert: true,
+          contentType: file.type || 'application/octet-stream',
+        })
+
+      if (error) {
+        setMessage(`Gagal mengunggah ${file.name}: ${error.message}`)
+      }
+    }
+
+    if (!message) setMessage('Proses upload selesai.')
+    if (fileInput.current) fileInput.current.value = ''
+    await loadFiles()
+  }
+
+  async function deleteFile(fileName) {
+    const confirmed = window.confirm(`Hapus "${fileName}"?`)
+    if (!confirmed) return
+
+    const { error } = await supabase.storage
+      .from(activeBucket)
+      .remove([`${currentPath}${fileName}`])
+
+    if (error) {
+      setMessage(`Gagal menghapus file: ${error.message}`)
+    } else {
+      setMessage('File berhasil dihapus.')
+      loadFiles()
+    }
+  }
+
+  async function openFile(fileName) {
+    const { data, error } = await supabase.storage
+      .from(activeBucket)
+      .createSignedUrl(`${currentPath}${fileName}`, 60)
+
+    if (error) {
+      setMessage(`Tidak dapat membuka file: ${error.message}`)
+    } else {
+      window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
+    }
+  }
+
+  function openFolder(folderName) {
+    setCurrentPath(`${currentPath}${folderName}/`)
+  }
+
+  const filteredFiles = files.filter((file) =>
+    file.name.toLowerCase().includes(search.toLowerCase())
+  )
+
+  const folders = filteredFiles.filter((file) => file.id === null)
+  const documents = filteredFiles.filter((file) => file.id !== null)
+
+  const totalFiles = files.filter((file) => file.id !== null).length
+
+  function formatSize(bytes) {
+    if (!bytes) return '-'
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-icon">B</div>
+          <div>
+            <h2>BucketSpace</h2>
+            <span>UNIVERSITAS PAMULANG</span>
+          </div>
+        </div>
+
+        <div className="sidebar-label">MENU UTAMA</div>
+        <button className="nav-item active">
+          <span>⌂</span> Dashboard
+        </button>
+
+        <div className="sidebar-label bucket-label">STORAGE BUCKET</div>
+        <div className="bucket-menu">
+          {buckets.map((bucket) => (
+            <button
+              key={bucket.name}
+              className={`bucket-item ${
+                activeBucket === bucket.name ? 'selected' : ''
+              }`}
+              onClick={() => changeBucket(bucket.name)}
+            >
+              <span className="bucket-icon">{bucket.icon}</span>
+              <span>{bucket.label}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="storage-note">
+            <div className="storage-note-icon">☁</div>
+            <strong>Cloud Storage</strong>
+            <p>Kelola dokumen akademik dalam satu tempat.</p>
+            <span className="connection"><i /> Supabase terhubung</span>
+          </div>
+          <div className="sidebar-footer">BucketSpace © 2026</div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div>
+            <span className="breadcrumb">Workspace / Storage</span>
+            <h1>Dashboard</h1>
+          </div>
+          <div className="profile">
+            <div className="profile-avatar">DA</div>
+            <div>
+              <strong>Administrator</strong>
+              <span>Pengelola Storage</span>
+            </div>
+          </div>
+        </header>
+
+        <section className="welcome-section">
+          <div>
+            <span className="eyebrow">CLOUD STORAGE MANAGEMENT</span>
+            <h2>Selamat datang di BucketSpace!</h2>
+            <p>Kelola file dan dokumen akademik dengan lebih mudah.</p>
+          </div>
+          <div className="welcome-decoration">☁</div>
+        </section>
+
+        <section className="stats-grid">
+          <div className="stat-card blue-card">
+            <div className="stat-icon">▦</div>
+            <span>Total Bucket</span>
+            <strong>05</strong>
+            <small>Bucket tersedia</small>
+          </div>
+          <div className="stat-card pink-card">
+            <div className="stat-icon">▤</div>
+            <span>File di Folder Ini</span>
+            <strong>{totalFiles}</strong>
+            <small>File pada lokasi aktif</small>
+          </div>
+          <div className="stat-card yellow-card">
+            <div className="stat-icon">▣</div>
+            <span>Folder</span>
+            <strong>{folders.length}</strong>
+            <small>Folder pada lokasi aktif</small>
+          </div>
+          <div className="stat-card green-card">
+            <div className="stat-icon">✓</div>
+            <span>Status Sistem</span>
+            <strong className="online-text">Online</strong>
+            <small>Terhubung ke Supabase</small>
+          </div>
+        </section>
+
+        <section className="storage-section">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">FILE MANAGEMENT</span>
+              <h2>File Manager</h2>
+              <p>Kelola folder dan dokumen pada penyimpanan cloud.</p>
+            </div>
+            <div className="action-buttons">
+              <button className="secondary-button" onClick={createFolder}>
+                + Folder Baru
+              </button>
+              <button
+                className="primary-button"
+                onClick={() => fileInput.current?.click()}
+              >
+                ↑ Unggah File
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                hidden
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg"
+                onChange={(event) => uploadFiles(event.target.files)}
+              />
+            </div>
+          </div>
+
+          <div className="current-bucket">
+            <div className="current-bucket-icon">{activeInfo.icon}</div>
+            <div>
+              <strong>{activeInfo.label}</strong>
+              <span>{activeBucket}</span>
+            </div>
+            <span className="private-tag">PRIVATE STORAGE</span>
+          </div>
+
+          <div className="file-toolbar">
+            <div className="path-navigation">
+              <button onClick={() => setCurrentPath('')}>Semua File</button>
+              {currentPath && (
+                <>
+                  <span>/</span>
+                  <span>{currentPath.replaceAll('/', ' / ').replace(/ \/ $/, '')}</span>
+                  <button
+                    className="back-button"
+                    onClick={() =>
+                      setCurrentPath(currentPath.split('/').slice(0, -2).join('/') +
+                        (currentPath.split('/').length > 2 ? '/' : ''))
+                    }
+                  >
+                    Kembali
+                  </button>
+                </>
+              )}
+            </div>
+            <div className="search-box">
+              <span>⌕</span>
+              <input
+                type="text"
+                placeholder="Cari nama file atau folder..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+          </div>
+
+          <div
+            className={`drop-zone ${dragging ? 'drag-active' : ''}`}
+            onDragOver={(event) => {
+              event.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDragging(false)
+              uploadFiles(event.dataTransfer.files)
+            }}
+          >
+            <div className="drop-icon">↑</div>
+            <div>
+              <strong>Letakkan file di sini untuk mengunggah</strong>
+              <p>atau klik tombol Unggah File di atas. Format: PDF, DOCX, XLSX, JPG.</p>
+            </div>
+          </div>
+
+          {message && (
+            <div className="message">
+              <span>{message}</span>
+              <button onClick={() => setMessage('')}>×</button>
+            </div>
+          )}
+
+          <div className="table-heading">
+            <h3>Isi Penyimpanan</h3>
+            <span>{filteredFiles.length} item</span>
+          </div>
+
+          <div className="file-table">
+            <div className="table-header">
+              <span>Nama</span>
+              <span>Jenis</span>
+              <span>Ukuran</span>
+              <span>Terakhir diubah</span>
+              <span>Aksi</span>
+            </div>
+
+            {loading ? (
+              <div className="empty-state">Memuat data...</div>
+            ) : filteredFiles.length === 0 ? (
+              <div className="empty-state">
+                Belum ada file atau folder di lokasi ini.
+              </div>
+            ) : (
+              filteredFiles.map((file) => {
+                const isFolder = file.id === null
+                return (
+                  <div className="file-row" key={file.name}>
+                    <div className="file-name">
+                      <span className={isFolder ? 'folder-symbol' : 'file-symbol'}>
+                        {isFolder ? '▰' : '▧'}
+                      </span>
+                      <strong>{file.name}</strong>
+                    </div>
+                    <span>{isFolder ? 'Folder' : 'Dokumen'}</span>
+                    <span>{isFolder ? '-' : formatSize(file.metadata?.size)}</span>
+                    <span>
+                      {file.updated_at
+                        ? new Date(file.updated_at).toLocaleDateString('id-ID')
+                        : '-'}
+                    </span>
+                    <div className="row-actions">
+                      {isFolder ? (
+                        <button onClick={() => openFolder(file.name)}>
+                          Buka
+                        </button>
+                      ) : (
+                        <>
+                          <button onClick={() => openFile(file.name)}>
+                            Lihat
+                          </button>
+                          <button
+                            className="delete-action"
+                            onClick={() => deleteFile(file.name)}
+                          >
+                            Hapus
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </section>
+
+        <footer className="main-footer">
+          <span>BucketSpace — Sistem Manajemen Penyimpanan Cloud</span>
+          <span>Universitas Pamulang</span>
+        </footer>
+      </main>
+    </div>
+  )
+}
+
+export default App
