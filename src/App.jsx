@@ -15,6 +15,8 @@ function App() {
   const [files, setFiles] = useState([])
   const [currentPath, setCurrentPath] = useState('')
   const [search, setSearch] = useState('')
+  const [searchResults, setSearchResults] = useState([])
+const [searching, setSearching] = useState(false)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -74,9 +76,79 @@ const greeting =
     setLoading(false)
   }
 
-  useEffect(() => {
-    loadFiles()
-  }, [activeBucket, currentPath])
+
+async function searchAllFiles(keyword) {
+  const results = []
+
+  async function scanFolder(path) {
+    const { data, error } = await supabase.storage
+      .from(activeBucket)
+      .list(path, {
+        limit: 1000,
+        sortBy: { column: 'name', order: 'asc' },
+      })
+
+    if (error) throw error
+
+    for (const item of data || []) {
+      if (item.name === '.keep') continue
+
+      const fullPath = `${path}${item.name}`
+
+      if (item.id === null) {
+        await scanFolder(`${fullPath}/`)
+      } else if (
+        item.name.toLowerCase().includes(keyword.toLowerCase())
+      ) {
+        results.push({
+          ...item,
+          fullPath,
+          folderPath: path,
+        })
+      }
+    }
+  }
+
+  await scanFolder('')
+  return results
+}
+
+  
+useEffect(() => {
+  let active = true
+
+  async function runSearch() {
+    if (!search.trim()) {
+      setSearchResults([])
+      setSearching(false)
+      return
+    }
+
+    setSearching(true)
+
+    try {
+      const results = await searchAllFiles(search.trim())
+
+      if (active) {
+        setSearchResults(results)
+      }
+    } catch (error) {
+      if (active) {
+        setSearchResults([])
+        setMessage(`Pencarian gagal: ${error.message}`)
+      }
+    } finally {
+      if (active) setSearching(false)
+    }
+  }
+
+  runSearch()
+
+  return () => {
+    active = false
+  }
+}, [search, activeBucket])
+
 
   function changeBucket(bucketName) {
     setActiveBucket(bucketName)
@@ -133,44 +205,53 @@ const greeting =
     await loadFiles()
   }
 
-  async function deleteFile(fileName) {
-    const confirmed = window.confirm(`Hapus "${fileName}"?`)
-    if (!confirmed) return
+  async function deleteFile(filePath) {
+  const confirmed = window.confirm(`Hapus "${filePath}"?`)
+  if (!confirmed) return
 
-    const { error } = await supabase.storage
-      .from(activeBucket)
-      .remove([`${currentPath}${fileName}`])
+  const { error } = await supabase.storage
+    .from(activeBucket)
+    .remove([filePath])
 
-    if (error) {
-      setMessage(`Gagal menghapus file: ${error.message}`)
-    } else {
-      setMessage('File berhasil dihapus.')
-      loadFiles()
+  if (error) {
+    setMessage(`Gagal menghapus file: ${error.message}`)
+  } else {
+    setMessage('File berhasil dihapus.')
+    loadFiles()
+
+    if (search.trim()) {
+      setSearchResults((current) =>
+        current.filter((file) => file.fullPath !== filePath)
+      )
     }
   }
+}
 
-  async function openFile(fileName) {
-    const { data, error } = await supabase.storage
-      .from(activeBucket)
-      .createSignedUrl(`${currentPath}${fileName}`, 60)
+  async function openFile(filePath) {
+  const { data, error } = await supabase.storage
+    .from(activeBucket)
+    .createSignedUrl(filePath, 60)
 
-    if (error) {
-      setMessage(`Tidak dapat membuka file: ${error.message}`)
-    } else {
-      window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
-    }
+  if (error) {
+    setMessage(`Tidak dapat membuka file: ${error.message}`)
+  } else {
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
   }
+}
 
   function openFolder(folderName) {
     setCurrentPath(`${currentPath}${folderName}/`)
   }
 
   const filteredFiles = files.filter((file) =>
-    file.name.toLowerCase().includes(search.toLowerCase())
-  )
+  file.name.toLowerCase().includes(search.toLowerCase())
+)
 
-  const folders = filteredFiles.filter((file) => file.id === null)
-  const documents = filteredFiles.filter((file) => file.id !== null)
+const folders = filteredFiles.filter((file) => file.id === null)
+
+const displayedFiles = search.trim()
+  ? searchResults
+  : filteredFiles
 
   const totalFiles = files.filter((file) => file.id !== null).length
 
@@ -374,7 +455,11 @@ const greeting =
 
           <div className="table-heading">
             <h3>Isi Penyimpanan</h3>
-            <span>{filteredFiles.length} item</span>
+            <span>
+  {search.trim()
+    ? `${searchResults.length} hasil pencarian`
+    : `${filteredFiles.length} item`}
+</span>
           </div>
 
           <div className="file-table">
@@ -386,53 +471,82 @@ const greeting =
               <span>Aksi</span>
             </div>
 
-            {loading ? (
-              <div className="empty-state">Memuat data...</div>
-            ) : filteredFiles.length === 0 ? (
-              <div className="empty-state">
-                Belum ada file atau folder di lokasi ini.
-              </div>
-            ) : (
-              filteredFiles.map((file) => {
-                const isFolder = file.id === null
-                return (
-                  <div className="file-row" key={file.name}>
-                    <div className="file-name">
-                      <span className={isFolder ? 'folder-symbol' : 'file-symbol'}>
-                        {isFolder ? '▰' : '▧'}
-                      </span>
-                      <strong>{file.name}</strong>
-                    </div>
-                    <span>{isFolder ? 'Folder' : 'Dokumen'}</span>
-                    <span>{isFolder ? '-' : formatSize(file.metadata?.size)}</span>
-                    <span>
-                      {file.updated_at
-                        ? new Date(file.updated_at).toLocaleDateString('id-ID')
-                        : '-'}
-                    </span>
-                    <div className="row-actions">
-                      {isFolder ? (
-                        <button onClick={() => openFolder(file.name)}>
-                          Buka
-                        </button>
-                      ) : (
-                        <>
-                          <button onClick={() => openFile(file.name)}>
-                            Lihat
-                          </button>
-                          <button
-                            className="delete-action"
-                            onClick={() => deleteFile(file.name)}
-                          >
-                            Hapus
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )
-              })
-            )}
+
+{loading || searching ? (
+  <div className="empty-state">Memuat data...</div>
+) : displayedFiles.length === 0 ? (
+  <div className="empty-state">
+    {search.trim()
+      ? 'File tidak ditemukan di seluruh folder bucket ini.'
+      : 'Belum ada file atau folder di lokasi ini.'}
+  </div>
+) : (
+  displayedFiles.map((file) => {
+    const isSearchResult = Boolean(search.trim())
+    const isFolder = !isSearchResult && file.id === null
+    const filePath = isSearchResult
+      ? file.fullPath
+      : `${currentPath}${file.name}`
+
+    return (
+      <div className="file-row" key={filePath}>
+        <div className="file-name">
+          <span className={isFolder ? 'folder-symbol' : 'file-symbol'}>
+            {isFolder ? '▰' : '▧'}
+          </span>
+          <strong>{file.name}</strong>
+        </div>
+
+        <span>
+          {isSearchResult
+            ? (file.folderPath || 'Folder utama')
+            : isFolder ? 'Folder' : 'Dokumen'}
+        </span>
+
+        <span>
+          {isFolder ? '-' : formatSize(file.metadata?.size)}
+        </span>
+
+        <span>
+          {file.updated_at
+            ? new Date(file.updated_at).toLocaleDateString('id-ID')
+            : '-'}
+        </span>
+
+        <div className="row-actions">
+          {isFolder ? (
+            <button onClick={() => openFolder(file.name)}>
+              Buka
+            </button>
+          ) : (
+            <>
+              {isSearchResult && (
+                <button onClick={() => {
+                  setCurrentPath(file.folderPath)
+                  setSearch('')
+                }}>
+                  Lokasi
+                </button>
+              )}
+
+              <button onClick={() => openFile(filePath)}>
+                Lihat
+              </button>
+
+              <button
+                className="delete-action"
+                onClick={() => deleteFile(filePath)}
+              >
+                Hapus
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    )
+  })
+)}
+
           </div>
         </section>
 
