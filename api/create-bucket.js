@@ -5,8 +5,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method tidak diizinkan.' })
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const supabaseUrl = process.env.VITE_SUPABASE_URL
+  const serviceKey = process.env.SUPABASE_SECRET_KEY
   if (!supabaseUrl || !serviceKey) {
     return res.status(500).json({ error: 'Environment variable server belum diatur.' })
   }
