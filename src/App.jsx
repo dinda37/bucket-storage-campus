@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import './App.css'
 
-const buckets = [
+const defaultBuckets = [
   { name: 'bucket-akademik', label: 'Data Akademik', icon: '▤' },
   { name: 'bucket-dosen', label: 'Data Dosen', icon: '▣' },
   { name: 'bucket-materi', label: 'Materi Perkuliahan', icon: '▧' },
@@ -10,14 +10,21 @@ const buckets = [
   { name: 'bucket-arsip', label: 'Arsip Akademik', icon: '▥' },
 ]
 
+// Ubah nama bucket (bucket-data-alumni) menjadi label tampilan (Data Alumni).
+function labelFromName(name) {
+  return name
+    .replace(/^bucket-/, '')
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+}
+
 function App() {
+  const [bucketList, setBucketList] = useState(defaultBuckets)
   // Pulihkan bucket dan folder terakhir yang dibuka saat halaman dimuat ulang.
-  const [activeBucket, setActiveBucket] = useState(() => {
-    const savedBucket = localStorage.getItem('bucketspace-last-bucket')
-    return buckets.some((bucket) => bucket.name === savedBucket)
-      ? savedBucket
-      : 'bucket-akademik'
-  })
+  const [activeBucket, setActiveBucket] = useState(
+    () => localStorage.getItem('bucketspace-last-bucket') || 'bucket-akademik'
+  )
   const [files, setFiles] = useState([])
   const [currentPath, setCurrentPath] = useState(
     () => localStorage.getItem('bucketspace-last-path') || ''
@@ -34,6 +41,27 @@ function App() {
     () => localStorage.getItem('bucketspace-theme') || 'light'
   )
   const [now, setNow] = useState(new Date())
+
+  // Ambil daftar bucket dari server. Kalau endpoint tidak tersedia
+  // (misalnya saat npm run dev), pakai lima bucket bawaan.
+  async function loadBuckets() {
+    try {
+      const response = await fetch('/api/list-buckets')
+      if (!response.ok) throw new Error('gagal')
+      const result = await response.json()
+      const extra = result.buckets
+        .filter((name) => !defaultBuckets.some((b) => b.name === name))
+        .map((name) => ({ name, label: labelFromName(name), icon: '▤' }))
+      setBucketList([...defaultBuckets, ...extra])
+    } catch {
+      setBucketList(defaultBuckets)
+    }
+  }
+
+  useEffect(() => {
+    loadBuckets()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     localStorage.setItem('bucketspace-theme', theme)
@@ -93,7 +121,8 @@ function App() {
           ? 'Selamat sore'
           : 'Selamat malam'
 
-  const activeInfo = buckets.find((item) => item.name === activeBucket)
+  const activeInfo =
+    bucketList.find((item) => item.name === activeBucket) || bucketList[0]
 
   async function searchAllFiles(keyword) {
     const results = []
@@ -170,6 +199,36 @@ function App() {
 
   function toggleTheme() {
     setTheme((current) => (current === 'light' ? 'dark' : 'light'))
+  }
+
+  // Membuat bucket baru lewat endpoint server (butuh service role key).
+  async function createBucket() {
+    const input = window.prompt('Masukkan nama bucket baru (contoh: Data Alumni):')
+    if (!input || !input.trim()) return
+
+    setLoading(true)
+    setMessage('')
+
+    try {
+      const response = await fetch('/api/create-bucket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: input }),
+      })
+      const result = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        throw new Error(result.error || `Server mengembalikan status ${response.status}`)
+      }
+
+      await loadBuckets()
+      changeBucket(result.name)
+      setMessage(`Bucket "${result.name}" berhasil dibuat.`)
+    } catch (error) {
+      setMessage(`Gagal membuat bucket: ${error.message}`)
+    } finally {
+      setLoading(false)
+    }
   }
 
   async function createFolder() {
@@ -343,7 +402,7 @@ function App() {
 
         <div className="sidebar-label bucket-label">STORAGE BUCKET</div>
         <div className="bucket-menu">
-          {buckets.map((bucket) => (
+          {bucketList.map((bucket) => (
             <button
               key={bucket.name}
               className={`bucket-item ${activeBucket === bucket.name ? 'selected' : ''}`}
@@ -397,7 +456,7 @@ function App() {
           <div className="stat-card blue-card">
             <div className="stat-icon">▦</div>
             <span>Total Bucket</span>
-            <strong>05</strong>
+            <strong>{String(bucketList.length).padStart(2, '0')}</strong>
             <small>Bucket tersedia</small>
           </div>
           <div className="stat-card pink-card">
@@ -428,6 +487,9 @@ function App() {
               <p>Kelola folder dan dokumen pada penyimpanan cloud.</p>
             </div>
             <div className="action-buttons">
+              <button className="secondary-button" onClick={createBucket}>
+                + Bucket Baru
+              </button>
               <button className="secondary-button" onClick={createFolder}>
                 + Folder Baru
               </button>
